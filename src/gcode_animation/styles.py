@@ -32,9 +32,11 @@ MATPLOTLIB_STYLE_PRESETS: dict[str, dict[str, Any]] = {
         "bloom_threshold": 0.90,
         "bloom_radius": 1.0,
         "sharpen": 1.55,
+        "vignette": 0.12,
+        "ground": 0.40,
         "elev": 23.0,
         "azim": -52.0,
-        "zoom": 1.90,
+        "zoom": 2.05,
     },
     "balanced": {
         "cmap": "cyber",
@@ -58,9 +60,11 @@ MATPLOTLIB_STYLE_PRESETS: dict[str, dict[str, Any]] = {
         "bloom_threshold": 0.87,
         "bloom_radius": 1.45,
         "sharpen": 1.15,
+        "vignette": 0.22,
+        "ground": 0.55,
         "elev": 25.0,
         "azim": -55.0,
-        "zoom": 1.80,
+        "zoom": 1.95,
     },
     "cinematic": {
         "cmap": "cyber",
@@ -84,9 +88,11 @@ MATPLOTLIB_STYLE_PRESETS: dict[str, dict[str, Any]] = {
         "bloom_threshold": 0.74,
         "bloom_radius": 3.2,
         "sharpen": 0.60,
+        "vignette": 0.32,
+        "ground": 0.62,
         "elev": 27.0,
         "azim": -48.0,
-        "zoom": 1.70,
+        "zoom": 1.85,
     },
 }
 

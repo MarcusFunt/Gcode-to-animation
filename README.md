@@ -19,6 +19,8 @@ This version is intentionally limited to additive 3D-printer toolpaths.
 - Uses a standard `src/` project layout with regression tests.
 - Uses persistent deposited-filament rendering, far-side depth suppression, and view-dependent external lighting so finished models no longer look like transparent X-rays.
 - Includes per-style controls for 3D body opacity, rear-path visibility, ambient fill, directional key light, and light colour.
+- Grounds 3D models on a subtle build-plate grid, fills the frame instead of floating in dead space, and adds a radial vignette for depth.
+- Gives 3D mode the same overlay as 2D: title, live status, dimensions, and a progress bar.
 
 ## Project layout
 
@@ -111,7 +113,7 @@ python gcode_animator.py sample_gcode/3DBenchy_0.16mm_PLA_1h5m.gcode \
   --mode 3d --style cinematic --rotate -o benchy_cinematic.mp4
 ```
 
-The 3D lighting and solidity can also be overridden directly with `--body-opacity`, `--rear-visibility`, `--ambient-light`, `--key-light`, and `--light-color`.
+The 3D lighting and solidity can also be overridden directly with `--body-opacity`, `--rear-visibility`, `--ambient-light`, `--key-light`, and `--light-color`. Composition is tunable with `--vignette` (corner darkening, `0` disables) and `--ground` (build-plate grid strength, `0` disables).
 
 Explicit visual options override the preset. For example, this uses the technical profile but restores restrained bloom:
 

@@ -130,6 +130,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--bloom-threshold", type=float, default=None)
     parser.add_argument("--bloom-radius", type=float, default=None)
     parser.add_argument("--sharpen", type=float, default=None, help="post-process sharpening strength")
+    parser.add_argument("--vignette", type=float, default=None,
+                        help="corner-darkening strength for depth/focus (0 disables)")
+    parser.add_argument("--ground", type=float, default=None,
+                        help="3D base grid/plate strength so the model is grounded (0 disables)")
     parser.set_defaults(bloom=None)
 
     parser.add_argument("--rotate", action="store_true")
@@ -182,6 +186,10 @@ def _validate(args: argparse.Namespace, parser: argparse.ArgumentParser) -> None
             parser.error(f"--{name.replace('_', '-')} must be between 0 and 1")
     if args.sharpen < 0:
         parser.error("--sharpen must be non-negative")
+    if not 0.0 <= args.vignette <= 1.0:
+        parser.error("--vignette must be between 0 and 1")
+    if args.ground < 0:
+        parser.error("--ground must be non-negative")
     if args.hot_tail <= 0 or args.travel_fade <= 0:
         parser.error("--hot-tail and --travel-fade must be positive")
     if args.still is not None and not 0.0 <= args.still <= 1.0:

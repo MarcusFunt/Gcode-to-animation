@@ -418,6 +418,7 @@ class GCodeAnimator:
         fig = plt.figure(figsize=(o.width / o.dpi, o.height / o.dpi), dpi=o.dpi)
         fig.patch.set_facecolor(o.bg)
         ax = fig.add_subplot(111, projection="3d")
+        ax.set_position([0.0, 0.0, 1.0, 1.0])  # fill the figure; kills default margins
         ax.set_facecolor(o.bg)
         for pane in (ax.xaxis, ax.yaxis, ax.zaxis):
             pane.set_pane_color((0, 0, 0, 0))
@@ -439,6 +440,9 @@ class GCodeAnimator:
                 ax.set_box_aspect(camera_aspect)
             except Exception:
                 pass
+
+        if getattr(o, "ground", 0.0):
+            self._draw_ground_3d(ax)
 
         draw_seg = self.seg[self.draw_idx]
         trav_seg = self.seg[self.trav_idx]
@@ -470,13 +474,80 @@ class GCodeAnimator:
 
         self.th_core, = ax.plot([], [], [], "o", ms=o.linewidth * 2.7,
                                 mfc="white", mec=self.cmap(0.85))
-        self.txt_title = fig.text(0.03, 0.95, o.title or os.path.basename(o.input or ""),
-                                  color=_mix(o.bg, "#fff", 0.85), fontsize=15,
-                                  fontweight="bold", family="monospace")
-        self.txt_stat = fig.text(0.97, 0.95, "", color=self.cmap(0.8), fontsize=13,
-                                 family="monospace", ha="right")
+        self._build_overlay_fig(fig)
         self.fig, self.ax = fig, ax
         return fig
+
+    def _draw_ground_3d(self, ax):
+        """A faint grid + plate footprint on the base plane so the model reads
+        as sitting on a build surface instead of floating in a void."""
+        from mpl_toolkits.mplot3d.art3d import Line3DCollection
+        o = self.opts
+        g = float(o.ground)
+        z0 = self.lo[2]
+        span = max(self.size[0], self.size[1], 1.0)
+        pad = 0.10 * span
+        x0, x1 = self.lo[0] - pad, self.hi[0] + pad
+        y0, y1 = self.lo[1] - pad, self.hi[1] + pad
+        step = _nice_step(span)
+        line_c = _mix(o.bg, "#8fb0e0", 0.14)
+        segs = []
+        gx = math.floor(x0 / step) * step
+        while gx <= x1:
+            segs.append([[gx, y0, z0], [gx, y1, z0]]); gx += step
+        gy = math.floor(y0 / step) * step
+        while gy <= y1:
+            segs.append([[x0, gy, z0], [x1, gy, z0]]); gy += step
+        if segs:
+            grid = Line3DCollection(segs, colors=[line_c + (0.35 * g,)] * len(segs),
+                                    linewidths=0.6, zorder=0)
+            ax.add_collection3d(grid)
+        # brighter plate outline around the actual footprint
+        plate_c = _mix(o.bg, "#a9c6f5", 0.32)
+        outline = [[[self.lo[0], self.lo[1], z0], [self.hi[0], self.lo[1], z0],
+                    [self.hi[0], self.hi[1], z0], [self.lo[0], self.hi[1], z0],
+                    [self.lo[0], self.lo[1], z0]]]
+        ax.add_collection3d(Line3DCollection(outline, colors=[plate_c + (0.5 * g,)],
+                                             linewidths=1.0, zorder=0))
+
+    def _build_overlay_fig(self, fig):
+        """Figure-level overlay (title, stat, dimensions, progress bar) drawn on a
+        transparent full-figure axes so 3D gets the same polish as 2D."""
+        import matplotlib.patheffects as pe
+        from matplotlib.patches import FancyBboxPatch
+        o = self.opts
+        fg = _mix(o.bg, "#ffffff", 0.85)
+        dim = _mix(o.bg, "#ffffff", 0.5)
+
+        ov = fig.add_axes([0, 0, 1, 1], zorder=20)
+        ov.set_axis_off()
+        ov.patch.set_alpha(0.0)
+        ov.set_xlim(0, 1)
+        ov.set_ylim(0, 1)
+        self.overlay_ax = ov
+
+        title = o.title or os.path.basename(o.input or "G-code")
+        self.txt_title = ov.text(0.03, 0.955, title, transform=ov.transAxes,
+                                 color=fg, fontsize=15, fontweight="bold",
+                                 family="monospace", va="top", ha="left",
+                                 path_effects=[pe.withStroke(linewidth=3, foreground=o.bg)])
+        self.txt_stat = ov.text(0.97, 0.955, "", transform=ov.transAxes,
+                                color=self.cmap(0.8), fontsize=13, family="monospace",
+                                va="top", ha="right",
+                                path_effects=[pe.withStroke(linewidth=3, foreground=o.bg)])
+        dims = f"{self.size[0]:.0f} x {self.size[1]:.0f} x {self.size[2]:.0f} {self.units}"
+        self.txt_dims = ov.text(0.03, 0.045, dims, transform=ov.transAxes,
+                                color=dim, fontsize=11, family="monospace",
+                                va="bottom", ha="left")
+        bx, by, bw, bh = 0.03, 0.028, 0.94, 0.007
+        ov.add_patch(FancyBboxPatch((bx, by), bw, bh, transform=ov.transAxes,
+                     boxstyle="round,pad=0,rounding_size=0.004",
+                     fc=_mix(o.bg, "#ffffff", 0.10), ec="none"))
+        self.bar_fill = FancyBboxPatch((bx, by), 1e-4, bh, transform=ov.transAxes,
+                     boxstyle="round,pad=0,rounding_size=0.004",
+                     fc=self.cmap(0.75), ec="none")
+        ov.add_patch(self.bar_fill)
+        self._bar = (bx, by, bw, bh)
 
     def _update_3d(self, frame: int):
         L = self._progress_length(frame)
@@ -521,6 +592,8 @@ class GCodeAnimator:
         self.txt_stat.set_text(
             f"{pct*100:4.0f}%   {self.operation_name.upper()}   Z {z_here:6.2f} {self.units}"
         )
+        bx, by, bw, bh = self._bar
+        self.bar_fill.set_width(max(bw * pct, 1e-4))
         return []
 
     # -- public render ----------------------------------------------------- #
@@ -586,8 +659,27 @@ class GCodeAnimator:
                     threshold=2,
                 )
             )
-        rgb = np.asarray(img)
-        return np.ascontiguousarray(rgb[:, :, :3])
+        rgb = np.asarray(img)[:, :, :3]
+        rgb = self._apply_vignette(rgb)
+        return np.ascontiguousarray(rgb)
+
+    def _apply_vignette(self, rgb):
+        """Gentle radial corner-darkening for depth and focus. The centre stays
+        untouched; only the outer field falls off (mask cached per resolution)."""
+        strength = getattr(self.opts, "vignette", 0.0) or 0.0
+        if strength <= 0.0:
+            return rgb
+        h, w = rgb.shape[:2]
+        if getattr(self, "_vig_shape", None) != (h, w):
+            yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+            nx = (xx - (w - 1) / 2.0) / (w / 2.0)
+            ny = (yy - (h - 1) / 2.0) / (h / 2.0)
+            r = np.sqrt(nx * nx + ny * ny) / math.sqrt(2.0)   # 0 centre .. 1 corner
+            edge = np.clip((r - 0.32) / 0.68, 0.0, 1.0)       # inner 32% untouched
+            self._vig = (edge * edge).astype(np.float32)
+            self._vig_shape = (h, w)
+        factor = (1.0 - strength * self._vig)[..., None]
+        return np.clip(rgb.astype(np.float32) * factor, 0, 255).astype(np.uint8)
 
     def _bloom(self, rgb_u8):
         """Multi-scale gaussian bloom. Blur runs on a downscaled bright layer."""
